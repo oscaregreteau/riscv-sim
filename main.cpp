@@ -26,124 +26,52 @@ decode decoder(uint32_t inst) {
     }
     return d;
 }
-void addi(decode d) { regs[d.rd] = regs[d.rs1] + d.immediate; }
-void subi(decode d) { regs[d.rd] = regs[d.rs1] - d.immediate; }
-void slli(decode d) { regs[d.rd] = regs[d.rs1] << (d.immediate & 0x1F); }
-void srli(decode d) { regs[d.rd] = regs[d.rs1] >> (d.immediate & 0x1F); }
-void srai(decode d) {
-    regs[d.rd] = static_cast<uint32_t>(static_cast<int32_t>(regs[d.rs1]) >>
-                                       (d.immediate & 0x1F));
+uint32_t alu(uint32_t funct3, bool alt, uint32_t a, uint32_t b) {
+    switch (funct3) {
+        case 0x0: return alt ? a - b : a + b;
+        case 0x1: return a << (b & 0x1F);
+        case 0x2:
+            return (static_cast<int32_t>(a) < static_cast<int32_t>(b)) ? 1u
+                                                                       : 0u;
+        case 0x3: return a < b ? 1u : 0u;
+        case 0x4: return a ^ b;
+        case 0x5:
+            return alt ? static_cast<uint32_t>(static_cast<int32_t>(a) >>
+                                               (b & 0x1F))
+                       : a >> (b & 0x1F);
+        case 0x6: return a | b;
+        case 0x7: return a & b;
+    }
+    return 0;  // other operations not migrated yet
 }
-void slti(decode d) {
-    regs[d.rd] = (static_cast<int32_t>(regs[d.rs1]) < d.immediate) ? 1u : 0u;
-}
-void Xori(decode d) { regs[d.rd] = regs[d.rs1] ^ d.immediate; }
-void Ori(decode d) { regs[d.rd] = regs[d.rs1] | d.immediate; }
-void Andi(decode d) { regs[d.rd] = regs[d.rs1] & d.immediate; }
-void sltiu(decode d) { regs[d.rd] = regs[d.rs1] < d.immediate ? 1u : 0u; }
-
-void add(decode d) { regs[d.rd] = regs[d.rs1] + regs[d.rs2]; }
-void sub(decode d) { regs[d.rd] = regs[d.rs1] - regs[d.rs2]; }
-void sll(decode d) { regs[d.rd] = regs[d.rs1] << (regs[d.rs2] & 0x1F); }
-void srl(decode d) { regs[d.rd] = regs[d.rs1] >> (regs[d.rs2] & 0x1F); }
-void sra(decode d) {
-    regs[d.rd] = static_cast<uint32_t>(static_cast<int32_t>(regs[d.rs1]) >>
-                                       (regs[d.rs2] & 0x1F));
-}
-void slt(decode d) {
-    regs[d.rd] =
-        (static_cast<int32_t>(regs[d.rs1]) < static_cast<int32_t>(regs[d.rs2]))
-            ? 1u
-            : 0u;
-}
-void Xor(decode d) { regs[d.rd] = regs[d.rs1] ^ regs[d.rs2]; }
-void Or(decode d) { regs[d.rd] = regs[d.rs1] | regs[d.rs2]; }
-void And(decode d) { regs[d.rd] = regs[d.rs1] & regs[d.rs2]; }
-void sltu(decode d) { regs[d.rd] = regs[d.rs1] < regs[d.rs2] ? 1u : 0u; }
 
 int main() {
     decode d = decoder(number);
     switch (d.opcode) {
-        case 0x13:
-            switch (d.funct3) {
-                case 0x0: addi(d); break;
-                case 0x4: Xori(d); break;
-                case 0x6: Ori(d); break;
-                case 0x7: Andi(d); break;
-                case 0x1:
-                    switch (d.funct7) {
-                        case 0x0: slli(d); break;
-                        default: std::cout << "not implemented\n"; break;
-                    }
-                    break;
-                case 0x5:
-                    switch (d.funct7) {
-                        case 0x0: srli(d); break;
-                        case 0x20: srai(d); break;
-                        default: std::cout << "not implemented\n"; break;
-                    }
-                    break;
-                case 0x2: slti(d); break;
-                case 0x3: sltiu(d); break;
-                default: std::cout << "not implemented\n"; break;
+        case 0x13: {
+            bool isShift = (d.funct3 == 0x1 || d.funct3 == 0x5);
+            if (isShift && d.funct7 != 0x0 &&
+                !(d.funct3 == 0x5 && d.funct7 == 0x20)) {
+                std::cout << "not implemented\n";
+                break;
             }
+            bool alt = (d.funct3 == 0x5 && d.funct7 == 0x20);
+            regs[d.rd] = alu(d.funct3, alt, regs[d.rs1],
+                             static_cast<uint32_t>(d.immediate));
             break;
-        case 0x33:
-            switch (d.funct3) {
-                case 0x0:
-                    switch (d.funct7) {
-                        case 0x0: add(d); break;
-                        case 0x20: sub(d); break;
-                        default: std::cout << "not implemented\n"; break;
-                    }
-                    break;
-                case 0x4:
-                    switch (d.funct7) {
-                        case 0x0: Xor(d); break;
-                        default: std::cout << "not implemented\n"; break;
-                    }
-                    break;
-                case 0x6:
-                    switch (d.funct7) {
-                        case 0x0: Or(d); break;
-                        default: std::cout << "not implemented\n"; break;
-                    }
-                    break;
-                case 0x7:
-                    switch (d.funct7) {
-                        case 0x0: And(d); break;
-                        default: std::cout << "not implemented\n"; break;
-                    }
-                    break;
-                case 0x1:
-                    switch (d.funct7) {
-                        case 0x0: sll(d); break;
-                        default: std::cout << "not implemented\n"; break;
-                    }
-                    break;
-                case 0x5:
-                    switch (d.funct7) {
-                        case 0x0: srl(d); break;
-                        case 0x20: sra(d); break;
-                        default: std::cout << "not implemented\n"; break;
-                    }
-                    break;
-                case 0x2:
-                    switch (d.funct7) {
-                        case 0x0: slt(d); break;
-                        default: std::cout << "not implemented\n"; break;
-                    }
-                    break;
-                case 0x3:
-                    switch (d.funct7) {
-                        case 0x0: sltu(d); break;
-                        default: std::cout << "not implemented\n"; break;
-                    }
-                    break;
-                default: std::cout << "not implemented\n"; break;
+        }
+        case 0x33: {
+            bool funct7ok =
+                d.funct7 == 0x0 ||
+                (d.funct7 == 0x20 && (d.funct3 == 0x0 || d.funct3 == 0x5));
+            if (!funct7ok) {
+                std::cout << "not implemented\n";
+                break;
             }
+            bool alt = (d.funct7 == 0x20);  // sub / sra
+            regs[d.rd] = alu(d.funct3, alt, regs[d.rs1], regs[d.rs2]);
             break;
-
+        }
         default: std::cout << "not implemented\n"; break;
     }
     regs[0] = 0;  // x0 is hardwired to zero: undo any write to it
