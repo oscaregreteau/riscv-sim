@@ -1,0 +1,7 @@
+BasedOnStyle: Google
+IndentWidth: 4
+AllowShortCaseLabelsOnASingleLine: true
+ColumnLimit: 100
+AlignOperands: DontAlign
+AlignAfterOpenBracket: DontAlign
+ContinuationIndentWidth: 4
