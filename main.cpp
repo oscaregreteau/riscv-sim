@@ -2,19 +2,17 @@
 #include <cstdint>
 #include <iostream>
 
-uint32_t pc = 0;
-std::array<uint32_t, 4> program = {0x00500093, 0x00308113, 0x002081B3, 0x40118233};
-uint32_t regs[32] = {};
-
-struct decode {
+std::array<uint32_t, 1> program = {0x12345037};
+struct Decoded {
     uint32_t opcode, rd, rs1, rs2, funct3, funct7;
     int32_t immediate;
 };
 
 int32_t immI(uint32_t inst) { return static_cast<int32_t>(inst) >> 20; }
+int32_t immU(uint32_t inst) { return static_cast<int32_t>(inst & 0xFFFFF000); }
 
-decode decoder(uint32_t inst) {
-    decode d{};
+Decoded decode(uint32_t inst) {
+    Decoded d{};
     d.opcode = inst & 0x7F;
     d.rd = (inst >> 7) & 0x1F;
     d.rs1 = (inst >> 15) & 0x1F;
@@ -22,12 +20,23 @@ decode decoder(uint32_t inst) {
     d.funct3 = (inst >> 12) & 0x7;
     d.funct7 = (inst >> 25);
     switch (d.opcode) {
-        case 0x03:
-        case 0x67:
+        case 0x37: d.immediate = immU(inst); break;
+        case 0x17: d.immediate = immU(inst); break;
         case 0x13: d.immediate = immI(inst); break;
     }
     return d;
 }
+
+struct Hart {
+    uint32_t pc = 0;
+    uint32_t regs[32] = {};
+};
+
+Hart resetHart() {
+    Hart hart{};
+    return hart;
+}
+
 uint32_t alu(uint32_t funct3, bool alt, uint32_t a, uint32_t b) {
     switch (funct3) {
         case 0x0: return alt ? a - b : a + b;
@@ -44,8 +53,8 @@ uint32_t alu(uint32_t funct3, bool alt, uint32_t a, uint32_t b) {
     return 0;  // other operations not migrated yet
 }
 
-void execute(uint32_t inst) {
-    decode d = decoder(inst);
+void execute(uint32_t inst, Hart& hart) {
+    Decoded d = decode(inst);
     switch (d.opcode) {
         case 0x13: {
             bool isShift = (d.funct3 == 0x1 || d.funct3 == 0x5);
@@ -54,7 +63,8 @@ void execute(uint32_t inst) {
                 break;
             }
             bool alt = (d.funct3 == 0x5 && d.funct7 == 0x20);
-            regs[d.rd] = alu(d.funct3, alt, regs[d.rs1], static_cast<uint32_t>(d.immediate));
+            hart.regs[d.rd] =
+                alu(d.funct3, alt, hart.regs[d.rs1], static_cast<uint32_t>(d.immediate));
             break;
         }
         case 0x33: {
@@ -65,20 +75,23 @@ void execute(uint32_t inst) {
                 break;
             }
             bool alt = (d.funct7 == 0x20);  // sub / sra
-            regs[d.rd] = alu(d.funct3, alt, regs[d.rs1], regs[d.rs2]);
+            hart.regs[d.rd] = alu(d.funct3, alt, hart.regs[d.rs1], hart.regs[d.rs2]);
             break;
         }
+        case 0x37: hart.regs[d.rd] = d.immediate; break;
+        case 0x17: hart.regs[d.rd] = hart.pc + d.immediate; break;
         default: std::cout << "not implemented\n"; break;
     }
-    regs[0] = 0;  // x0 is hardwired to zero: undo any write to it
+    hart.regs[0] = 0;  // x0 is hardwired to zero: undo any write to it
 }
 
 int main() {
-    while (pc / 4 < program.size()) {
-        execute(program[pc / 4]);
-        pc = pc + 4;
+    Hart hart = resetHart();
+    while (hart.pc / 4 < program.size()) {
+        execute(program[hart.pc / 4], hart);
+        hart.pc = hart.pc + 4;
     }
     for (int r = 0; r < 32; r++) {
-        std::cout << "x" << r << " = " << regs[r] << "\n";
+        std::cout << "x" << r << " = " << hart.regs[r] << "\n";
     }
 }
