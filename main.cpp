@@ -11,6 +11,9 @@ struct Decoded {
 
 int32_t immI(uint32_t inst) { return static_cast<int32_t>(inst) >> 20; }
 int32_t immU(uint32_t inst) { return static_cast<int32_t>(inst & 0xFFFFF000); }
+int32_t immS(uint32_t inst) {
+    return static_cast<int32_t>(((int32_t)(inst & 0xFE000000) >> 20) | ((inst >> 7) & 0x1F));
+}
 
 Decoded decode(uint32_t inst) {
     Decoded d{};
@@ -22,6 +25,7 @@ Decoded decode(uint32_t inst) {
     d.funct7 = (inst >> 25);
     switch (d.opcode) {
         case 0x37: d.immediate = immU(inst); break;
+        case 0x23: d.immediate = immS(inst); break;
         case 0x17: d.immediate = immU(inst); break;
         case 0x13: d.immediate = immI(inst); break;
         case 0x03: d.immediate = immI(inst); break;
@@ -105,6 +109,17 @@ uint32_t loadMem(uint32_t funct3, uint32_t a, int32_t b, Memory& mem) {
     return 0;  // unreachable: funct3 is validated in execute
 }
 
+void storeMem(uint32_t funct3, uint32_t base, int32_t imm, uint32_t data, Memory& mem) {
+    uint32_t addr = base + imm;
+    uint32_t size = 1u << funct3;  // 1, 2 or 4 bytes
+    if (addr > MEM_SIZE - size) {
+        std::cerr << "store access fault at address 0x" << std::hex << addr << "\n";
+        std::exit(1);
+    }
+    for (uint32_t i = 0; i < size; i++) {
+        mem.M[addr + i] = (data >> (8 * i)) & 0xFF;
+    }
+}
 [[noreturn]] void illegalInstruction(uint32_t inst, uint32_t pc) {
     std::cerr << "illegal instruction 0x" << std::hex << inst << " at pc 0x" << pc << "\n";
     std::exit(1);
@@ -155,6 +170,10 @@ void execute(uint32_t inst, Hart& hart, Memory& mem) {
             hart.regs[d.rd] = loadMem(d.funct3, hart.regs[d.rs1], d.immediate, mem);
             break;
         }
+        case 0x23: {
+            storeMem(d.funct3, hart.regs[d.rs1], d.immediate, hart.regs[d.rs2], mem);
+            break;
+        }
         default: illegalInstruction(inst, hart.pc);
     }
     hart.regs[0] = 0;  // x0 is hardwired to zero: undo any write to it
@@ -162,7 +181,9 @@ void execute(uint32_t inst, Hart& hart, Memory& mem) {
 }
 
 int main() {
-    const std::vector<uint32_t> program = {0x123450B7, 0x67808193, 0x00002103};
+    const std::vector<uint32_t> program = {0x10000093, 0x89ABD137, 0xDEF10113, 0x0020A023,
+        0x0020A223, 0x0000A423, 0x00208423, 0x002084A3, 0x00209523, 0x01008193, 0xFE21AE23,
+        0x0420A023, 0x0000A203, 0x0040A283, 0x0080A303, 0x00C0A383, 0x0400A403};
     Memory mem = resetMemory();
     loadProgram(mem, program);
     Hart hart = resetHart();
