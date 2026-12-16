@@ -14,7 +14,10 @@ int32_t immU(uint32_t inst) { return static_cast<int32_t>(inst & 0xFFFFF000); }
 int32_t immS(uint32_t inst) {
     return static_cast<int32_t>(((int32_t)(inst & 0xFE000000) >> 20) | ((inst >> 7) & 0x1F));
 }
-
+int32_t immB(uint32_t inst) {
+    return (static_cast<int32_t>(inst & 0x80000000) >> 19) | ((inst & 0x80) << 4) |
+        ((inst >> 20) & 0x7E0) | ((inst >> 7) & 0x1E);
+}
 Decoded decode(uint32_t inst) {
     Decoded d{};
     d.opcode = inst & 0x7F;
@@ -29,6 +32,7 @@ Decoded decode(uint32_t inst) {
         case 0x17: d.immediate = immU(inst); break;
         case 0x13: d.immediate = immI(inst); break;
         case 0x03: d.immediate = immI(inst); break;
+        case 0x63: d.immediate = immB(inst); break;
     }
     return d;
 }
@@ -120,6 +124,42 @@ void storeMem(uint32_t funct3, uint32_t base, int32_t imm, uint32_t data, Memory
         mem.M[addr + i] = (data >> (8 * i)) & 0xFF;
     }
 }
+
+uint32_t branch(uint32_t funct3, uint32_t rs1, uint32_t rs2, int32_t imm, Hart& hart) {
+    switch (funct3) {
+        case 0x0:
+            if (rs1 == rs2) {
+                return hart.pc + imm;
+            }
+            break;
+        case 0x1:
+            if (rs1 != rs2) {
+                return hart.pc + imm;
+            }
+            break;
+        case 0x4:
+            if (static_cast<int32_t>(rs1) < static_cast<int32_t>(rs2)) {
+                return hart.pc + imm;
+            }
+            break;
+        case 0x5:
+            if (static_cast<int32_t>(rs1) >= static_cast<int32_t>(rs2)) {
+                return hart.pc + imm;
+            }
+            break;
+        case 0x6:
+            if (rs1 < rs2) {
+                return hart.pc + imm;
+            }
+            break;
+        case 0x7:
+            if (rs1 >= rs2) {
+                return hart.pc + imm;
+            }
+            break;
+    }
+    return hart.pc + 4;
+}
 [[noreturn]] void illegalInstruction(uint32_t inst, uint32_t pc) {
     std::cerr << "illegal instruction 0x" << std::hex << inst << " at pc 0x" << pc << "\n";
     std::exit(1);
@@ -174,6 +214,14 @@ void execute(uint32_t inst, Hart& hart, Memory& mem) {
             storeMem(d.funct3, hart.regs[d.rs1], d.immediate, hart.regs[d.rs2], mem);
             break;
         }
+        case 0x63: {
+            if (d.funct3 == 0x2 || d.funct3 == 0x3) {
+                illegalInstruction(inst, hart.pc);
+            } else {
+                nextPc = branch(d.funct3, hart.regs[d.rs1], hart.regs[d.rs2], d.immediate, hart);
+                break;
+            }
+        }
         default: illegalInstruction(inst, hart.pc);
     }
     hart.regs[0] = 0;  // x0 is hardwired to zero: undo any write to it
@@ -181,9 +229,18 @@ void execute(uint32_t inst, Hart& hart, Memory& mem) {
 }
 
 int main() {
-    const std::vector<uint32_t> program = {0x10000093, 0x89ABD137, 0xDEF10113, 0x0020A023,
-        0x0020A223, 0x0000A423, 0x00208423, 0x002084A3, 0x00209523, 0x01008193, 0xFE21AE23,
-        0x0420A023, 0x0000A203, 0x0040A283, 0x0080A303, 0x00C0A383, 0x0400A403};
+    const std::vector<uint32_t> program = {
+        0xFFF00093,                          // addi x1, x0, -1
+        0x00100113,                          // addi x2, x0, 1
+        0x00151513, 0x00108463, 0x00156513,  // beq  x1,x1  taken
+        0x00151513, 0x00208463, 0x00156513,  // beq  x1,x2  not taken
+        0x00151513, 0x00209463, 0x00156513,  // bne  x1,x2  taken
+        0x00151513, 0x00109463, 0x00156513,  // bne  x1,x1  not taken
+        0x00151513, 0x0020C463, 0x00156513,  // blt  x1,x2  taken
+        0x00151513, 0x0020D463, 0x00156513,  // bge  x1,x2  not taken
+        0x00151513, 0x0020E463, 0x00156513,  // bltu x1,x2  not taken
+        0x00151513, 0x0020F463, 0x00156513   // bgeu x1,x2  taken
+    };
     Memory mem = resetMemory();
     loadProgram(mem, program);
     Hart hart = resetHart();
