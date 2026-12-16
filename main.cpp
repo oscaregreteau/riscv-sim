@@ -2,8 +2,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <vector>
 
-std::array<uint32_t, 1> program = {0x12345037};
 struct Decoded {
     uint32_t opcode, rd, rs1, rs2, funct3, funct7;
     int32_t immediate;
@@ -50,6 +50,20 @@ Memory resetMemory() {
     return mem;
 }
 
+void loadProgram(Memory& mem, const std::vector<uint32_t>& program) {
+    if (program.size() > MEM_SIZE / 4) {
+        std::cerr << "program too large: " << program.size() << " instructions\n";
+        std::exit(1);
+    }
+    for (size_t i = 0; i < program.size(); i++) {
+        uint32_t base = i * 4;  // each instruction takes 4 bytes
+        mem.M[base] = program[i] & 0xFF;
+        mem.M[base + 1] = (program[i] >> 8) & 0xFF;
+        mem.M[base + 2] = (program[i] >> 16) & 0xFF;
+        mem.M[base + 3] = (program[i] >> 24) & 0xFF;
+    }
+}
+
 uint32_t alu(uint32_t funct3, bool alt, uint32_t a, uint32_t b) {
     switch (funct3) {
         case 0x0: return alt ? a - b : a + b;
@@ -66,6 +80,12 @@ uint32_t alu(uint32_t funct3, bool alt, uint32_t a, uint32_t b) {
     return 0;  // other operations not migrated yet
 }
 
+uint32_t read32(uint32_t addr, const Memory& mem) {
+    return static_cast<uint32_t>(mem.M[addr]) | (static_cast<uint32_t>(mem.M[addr + 1]) << 8) |
+        (static_cast<uint32_t>(mem.M[addr + 2]) << 16) |
+        (static_cast<uint32_t>(mem.M[addr + 3]) << 24);
+}
+
 uint32_t loadMem(uint32_t funct3, uint32_t a, int32_t b, Memory& mem) {
     uint32_t addr = a + b;
     uint32_t size = 1u << (funct3 & 0x3);  // funct3[1:0]: 0 -> 1 byte, 1 -> 2, 2 -> 4
@@ -78,11 +98,7 @@ uint32_t loadMem(uint32_t funct3, uint32_t a, int32_t b, Memory& mem) {
         case 0x1:
             return static_cast<int16_t>(
                 mem.M[addr] | (static_cast<uint32_t>(mem.M[addr + 1]) << 8));
-        case 0x2:
-            return static_cast<uint32_t>(mem.M[addr]) |
-                (static_cast<uint32_t>(mem.M[addr + 1]) << 8) |
-                (static_cast<uint32_t>(mem.M[addr + 2]) << 16) |
-                (static_cast<uint32_t>(mem.M[addr + 3]) << 24);
+        case 0x2: return read32(addr, mem);
         case 0x4: return mem.M[addr];
         case 0x5: return (mem.M[addr] | (static_cast<uint32_t>(mem.M[addr + 1]) << 8));
     }
@@ -94,8 +110,21 @@ uint32_t loadMem(uint32_t funct3, uint32_t a, int32_t b, Memory& mem) {
     std::exit(1);
 }
 
+uint32_t fetch(uint32_t pc, const Memory& mem) {
+    if (pc & 0x3) {
+        std::cerr << "instruction address misaligned at pc 0x" << std::hex << pc << "\n";
+        std::exit(1);
+    }
+    if (pc > MEM_SIZE - 4) {
+        std::cerr << "fetch access fault at pc 0x" << std::hex << pc << "\n";
+        std::exit(1);
+    }
+    return read32(pc, mem);
+}
+
 void execute(uint32_t inst, Hart& hart, Memory& mem) {
     Decoded d = decode(inst);
+    uint32_t nextPc = hart.pc + 4;
     switch (d.opcode) {
         case 0x13: {
             bool isShift = (d.funct3 == 0x1 || d.funct3 == 0x5);
@@ -120,7 +149,6 @@ void execute(uint32_t inst, Hart& hart, Memory& mem) {
         case 0x37: hart.regs[d.rd] = d.immediate; break;
         case 0x17: hart.regs[d.rd] = hart.pc + d.immediate; break;
         case 0x03: {
-            // valid loads: lb(0) lh(1) lw(2) lbu(4) lhu(5); 3, 6, 7 are reserved
             if (d.funct3 == 0x3 || d.funct3 > 0x5) {
                 illegalInstruction(inst, hart.pc);
             }
@@ -130,14 +158,17 @@ void execute(uint32_t inst, Hart& hart, Memory& mem) {
         default: illegalInstruction(inst, hart.pc);
     }
     hart.regs[0] = 0;  // x0 is hardwired to zero: undo any write to it
+    hart.pc = nextPc;
 }
 
 int main() {
+    const std::vector<uint32_t> program = {0x123450B7, 0x67808193, 0x00002103};
     Memory mem = resetMemory();
+    loadProgram(mem, program);
     Hart hart = resetHart();
-    while (hart.pc / 4 < program.size()) {
-        execute(program[hart.pc / 4], hart, mem);
-        hart.pc = hart.pc + 4;
+    const uint32_t programEnd = program.size() * 4;  // first address after the program
+    while (hart.pc < programEnd) {
+        execute(fetch(hart.pc, mem), hart, mem);
     }
     for (int r = 0; r < 32; r++) {
         std::cout << "x" << r << " = " << hart.regs[r] << "\n";
