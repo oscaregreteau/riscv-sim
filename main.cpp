@@ -124,42 +124,6 @@ void storeMem(uint32_t funct3, uint32_t base, int32_t imm, uint32_t data, Memory
         mem.M[addr + i] = (data >> (8 * i)) & 0xFF;
     }
 }
-
-uint32_t branch(uint32_t funct3, uint32_t rs1, uint32_t rs2, int32_t imm, Hart& hart) {
-    switch (funct3) {
-        case 0x0:
-            if (rs1 == rs2) {
-                return hart.pc + imm;
-            }
-            break;
-        case 0x1:
-            if (rs1 != rs2) {
-                return hart.pc + imm;
-            }
-            break;
-        case 0x4:
-            if (static_cast<int32_t>(rs1) < static_cast<int32_t>(rs2)) {
-                return hart.pc + imm;
-            }
-            break;
-        case 0x5:
-            if (static_cast<int32_t>(rs1) >= static_cast<int32_t>(rs2)) {
-                return hart.pc + imm;
-            }
-            break;
-        case 0x6:
-            if (rs1 < rs2) {
-                return hart.pc + imm;
-            }
-            break;
-        case 0x7:
-            if (rs1 >= rs2) {
-                return hart.pc + imm;
-            }
-            break;
-    }
-    return hart.pc + 4;
-}
 [[noreturn]] void illegalInstruction(uint32_t inst, uint32_t pc) {
     std::cerr << "illegal instruction 0x" << std::hex << inst << " at pc 0x" << pc << "\n";
     std::exit(1);
