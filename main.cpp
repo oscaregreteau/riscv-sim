@@ -128,7 +128,20 @@ void storeMem(uint32_t funct3, uint32_t base, int32_t imm, uint32_t data, Memory
     std::cerr << "illegal instruction 0x" << std::hex << inst << " at pc 0x" << pc << "\n";
     std::exit(1);
 }
-
+bool branch(uint32_t funct3, uint32_t au, uint32_t bu, uint32_t inst, Hart& hart) {
+    int32_t a = static_cast<int32_t>(au);
+    int32_t b = static_cast<int32_t>(bu);
+    switch (funct3) {
+        case 0x0: return au == bu;
+        case 0x1: return au != bu;
+        case 0x4: return a < b;
+        case 0x5: return a >= b;
+        case 0x6: return au < bu;
+        case 0x7: return au >= bu;
+        default: illegalInstruction(inst, hart.pc);
+    }
+    return false;
+}
 uint32_t fetch(uint32_t pc, const Memory& mem) {
     if (pc & 0x3) {
         std::cerr << "instruction address misaligned at pc 0x" << std::hex << pc << "\n";
@@ -174,18 +187,12 @@ void execute(uint32_t inst, Hart& hart, Memory& mem) {
             hart.regs[d.rd] = loadMem(d.funct3, hart.regs[d.rs1], d.immediate, mem);
             break;
         }
-        case 0x23: {
-            storeMem(d.funct3, hart.regs[d.rs1], d.immediate, hart.regs[d.rs2], mem);
-            break;
-        }
-        case 0x63: {
-            if (d.funct3 == 0x2 || d.funct3 == 0x3) {
-                illegalInstruction(inst, hart.pc);
-            } else {
-                nextPc = branch(d.funct3, hart.regs[d.rs1], hart.regs[d.rs2], d.immediate, hart);
-                break;
+        case 0x23: storeMem(d.funct3, hart.regs[d.rs1], d.immediate, hart.regs[d.rs2], mem); break;
+        case 0x63:
+            if (branch(d.funct3, hart.regs[d.rs1], hart.regs[d.rs2], inst, hart)) {
+                nextPc = hart.pc + d.immediate;
             }
-        }
+            break;
         default: illegalInstruction(inst, hart.pc);
     }
     hart.regs[0] = 0;  // x0 is hardwired to zero: undo any write to it
