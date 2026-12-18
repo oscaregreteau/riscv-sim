@@ -18,6 +18,10 @@ int32_t immB(uint32_t inst) {
     return (static_cast<int32_t>(inst & 0x80000000) >> 19) | ((inst & 0x80) << 4) |
         ((inst >> 20) & 0x7E0) | ((inst >> 7) & 0x1E);
 }
+int32_t immJ(uint32_t inst) {
+    return (static_cast<int32_t>(inst & 0x80000000) >> 11) | (inst & 0xFF000) |
+        ((inst >> 9) & 0x800) | ((inst >> 20) & 0x7FE);
+}
 Decoded decode(uint32_t inst) {
     Decoded d{};
     d.opcode = inst & 0x7F;
@@ -33,6 +37,8 @@ Decoded decode(uint32_t inst) {
         case 0x13: d.immediate = immI(inst); break;
         case 0x03: d.immediate = immI(inst); break;
         case 0x63: d.immediate = immB(inst); break;
+        case 0x67: d.immediate = immI(inst); break;
+        case 0x6F: d.immediate = immJ(inst); break;
     }
     return d;
 }
@@ -193,6 +199,15 @@ void execute(uint32_t inst, Hart& hart, Memory& mem) {
                 nextPc = hart.pc + d.immediate;
             }
             break;
+        case 0x6F:
+            hart.regs[d.rd] = hart.pc + 4;
+            nextPc = hart.pc + d.immediate;
+            break;
+        case 0x67: {
+            uint32_t target = hart.regs[d.rs1] + d.immediate;
+            hart.regs[d.rd] = hart.pc + 4;
+            nextPc = target & ~1u;
+        } break;
         default: illegalInstruction(inst, hart.pc);
     }
     hart.regs[0] = 0;  // x0 is hardwired to zero: undo any write to it
@@ -201,16 +216,13 @@ void execute(uint32_t inst, Hart& hart, Memory& mem) {
 
 int main() {
     const std::vector<uint32_t> program = {
-        0xFFF00093,                          // addi x1, x0, -1
-        0x00100113,                          // addi x2, x0, 1
-        0x00151513, 0x00108463, 0x00156513,  // beq  x1,x1  taken
-        0x00151513, 0x00208463, 0x00156513,  // beq  x1,x2  not taken
-        0x00151513, 0x00209463, 0x00156513,  // bne  x1,x2  taken
-        0x00151513, 0x00109463, 0x00156513,  // bne  x1,x1  not taken
-        0x00151513, 0x0020C463, 0x00156513,  // blt  x1,x2  taken
-        0x00151513, 0x0020D463, 0x00156513,  // bge  x1,x2  not taken
-        0x00151513, 0x0020E463, 0x00156513,  // bltu x1,x2  not taken
-        0x00151513, 0x0020F463, 0x00156513   // bgeu x1,x2  taken
+        0x010000EF,  //  0: jal  x1, 16     -> x1 = 4, saute à 16
+        0x00A00513,  //  4: addi x10, x0, 10  (exécuté après le retour)
+        0x0100006F,  //  8: jal  x0, 16     -> saute à 24 (fin)
+        0x00000013,  // 12: nop (jamais exécuté)
+        0x00700593,  // 16: addi x11, x0, 7   (la « fonction »)
+        0x00008067,  // 20: jalr x0, 0(x1)    -> retourne à 4
+        0x00000013,  // 24: nop (fin)
     };
     Memory mem = resetMemory();
     loadProgram(mem, program);
