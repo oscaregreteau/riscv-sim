@@ -1,7 +1,7 @@
+#include "memory.h"
+
 #include <cstdlib>
 #include <iostream>
-
-#include "memory.h"
 
 Memory resetMemory() {
     Memory mem{};
@@ -58,4 +58,3 @@ void storeMem(uint32_t funct3, uint32_t base, int32_t imm, uint32_t data, Memory
         mem.M[addr + i] = (data >> (8 * i)) & 0xFF;
     }
 }
-

@@ -2,8 +2,8 @@
 #include <iostream>
 #include <vector>
 
-#include "memory.h"
 #include "cpu.h"
+#include "memory.h"
 
 int main() {
     const std::vector<uint32_t> program = {

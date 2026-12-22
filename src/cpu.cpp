@@ -1,10 +1,11 @@
+#include "cpu.h"
+
 #include <cstdlib>
 #include <iostream>
 
-#include "cpu.h"
+#include "alu.h"
 #include "decode.h"
 #include "memory.h"
-#include "alu.h"
 
 Hart resetHart() {
     Hart hart{};
@@ -96,4 +97,3 @@ void execute(uint32_t inst, Hart& hart, Memory& mem) {
     hart.regs[0] = 0;  // x0 is hardwired to zero: undo any write to it
     hart.pc = nextPc;
 }
-

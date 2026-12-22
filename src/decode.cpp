@@ -13,7 +13,7 @@ int32_t immJ(uint32_t inst) {
     return (static_cast<int32_t>(inst & 0x80000000) >> 11) | (inst & 0xFF000) |
         ((inst >> 9) & 0x800) | ((inst >> 20) & 0x7FE);
 }
- 
+
 Decoded decode(uint32_t inst) {
     Decoded d{};
     d.opcode = inst & 0x7F;
@@ -34,4 +34,3 @@ Decoded decode(uint32_t inst) {
     }
     return d;
 }
-
