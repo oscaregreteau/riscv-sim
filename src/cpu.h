@@ -6,6 +6,7 @@
 struct Hart {
     uint32_t pc = 0;
     uint32_t regs[32] = {};
+    bool halted = false;
 };
 
 Hart resetHart();

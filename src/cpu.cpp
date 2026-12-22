@@ -92,6 +92,17 @@ void execute(uint32_t inst, Hart& hart, Memory& mem) {
             hart.regs[d.rd] = hart.pc + 4;
             nextPc = target & ~1u;
         } break;
+        case 0x0F:  
+            if (d.funct3 != 0x0) {
+                illegalInstruction(inst, hart.pc);
+            }
+            break;  
+        case 0x73:  
+            if (inst != 0x00000073 && inst != 0x00100073) {
+                illegalInstruction(inst, hart.pc);
+            }
+            hart.halted = true;
+            break;
         default: illegalInstruction(inst, hart.pc);
     }
     hart.regs[0] = 0;  // x0 is hardwired to zero: undo any write to it
