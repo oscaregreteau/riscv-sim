@@ -77,7 +77,12 @@ void execute(uint32_t inst, Hart& hart, Memory& mem) {
             hart.regs[d.rd] = loadMem(d.funct3, hart.regs[d.rs1], d.immediate, mem);
             break;
         }
-        case 0x23: storeMem(d.funct3, hart.regs[d.rs1], d.immediate, hart.regs[d.rs2], mem); break;
+        case 0x23:
+            if (d.funct3 > 0x2) {
+                illegalInstruction(inst, hart.pc);
+            }
+            storeMem(d.funct3, hart.regs[d.rs1], d.immediate, hart.regs[d.rs2], mem);
+            break;
         case 0x63:
             if (branch(d.funct3, hart.regs[d.rs1], hart.regs[d.rs2], inst, hart)) {
                 nextPc = hart.pc + d.immediate;
@@ -88,16 +93,19 @@ void execute(uint32_t inst, Hart& hart, Memory& mem) {
             nextPc = hart.pc + d.immediate;
             break;
         case 0x67: {
+            if (d.funct3 != 0x0) {
+                illegalInstruction(inst, hart.pc);
+            }
             uint32_t target = hart.regs[d.rs1] + d.immediate;
             hart.regs[d.rd] = hart.pc + 4;
             nextPc = target & ~1u;
         } break;
-        case 0x0F:  
+        case 0x0F:
             if (d.funct3 != 0x0) {
                 illegalInstruction(inst, hart.pc);
             }
-            break;  
-        case 0x73:  
+            break;
+        case 0x73:
             if (inst != 0x00000073 && inst != 0x00100073) {
                 illegalInstruction(inst, hart.pc);
             }
