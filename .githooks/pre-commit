@@ -1,0 +1,8 @@
+#!/bin/sh
+command -v clang-format >/dev/null || {
+  echo "clang-format not found" >&2; exit 1
+}
+git diff --cached --name-only --diff-filter=ACM -- '*.cpp' '*.h' |
+  while IFS= read -r f; do
+    clang-format -i --style=file "$f" && git add "$f" || exit 1
+  done
