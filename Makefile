@@ -26,3 +26,4 @@ clean:
 	rm -rf $(BUILD_DIR)
 
 -include $(OBJS:.o=.d)
+include tests/tests.mk
