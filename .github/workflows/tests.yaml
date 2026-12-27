@@ -1,0 +1,25 @@
+name: tests
+
+on:
+  push:
+    paths:
+      [
+        "src/**",
+        "tests/**",
+        "Makefile",
+        "riscv-tests",
+        ".github/workflows/tests.yml",
+      ]
+  pull_request:
+
+jobs:
+  riscv-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: install the RISC-V compiler
+        run: sudo apt-get update && sudo apt-get install -y gcc-riscv64-unknown-elf
+      - name: Compile and run tests
+        run: make test
