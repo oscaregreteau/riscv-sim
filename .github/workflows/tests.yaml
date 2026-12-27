@@ -2,13 +2,14 @@ name: tests
 
 on:
   push:
+    branches: [master]
     paths:
       [
         "src/**",
         "tests/**",
         "Makefile",
         "riscv-tests",
-        ".github/workflows/tests.yml",
+        ".github/workflows/tests.yaml",
       ]
   pull_request:
 
