@@ -6,6 +6,7 @@
 #include "alu.h"
 #include "decode.h"
 #include "memory.h"
+#include "muldiv.h"
 
 Hart resetHart() {
     Hart hart{};
@@ -59,13 +60,15 @@ void execute(uint32_t inst, Hart& hart, Memory& mem) {
             break;
         }
         case 0x33: {
-            bool funct7ok =
-                d.funct7 == 0x0 || (d.funct7 == 0x20 && (d.funct3 == 0x0 || d.funct3 == 0x5));
-            if (!funct7ok) {
+            if (d.funct7 == 0x01) {  // M extension
+                hart.regs[d.rd] = muldiv(d.funct3, hart.regs[d.rs1], hart.regs[d.rs2]);
+            } else if (d.funct7 == 0x00 ||
+                (d.funct7 == 0x20 && (d.funct3 == 0x0 || d.funct3 == 0x5))) {
+                bool alt = (d.funct7 == 0x20);  // sub / sra
+                hart.regs[d.rd] = alu(d.funct3, alt, hart.regs[d.rs1], hart.regs[d.rs2]);
+            } else {
                 illegalInstruction(inst, hart.pc);
             }
-            bool alt = (d.funct7 == 0x20);  // sub / sra
-            hart.regs[d.rd] = alu(d.funct3, alt, hart.regs[d.rs1], hart.regs[d.rs2]);
             break;
         }
         case 0x37: hart.regs[d.rd] = d.immediate; break;
