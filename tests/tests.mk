@@ -11,9 +11,10 @@ TEST_DIR  = $(BUILD_DIR)/tests
 SKIP = fence_i
 
 TESTS = $(filter-out $(SKIP),$(basename $(notdir $(wildcard $(ISA_DIR)/rv32ui/*.S))))
-BINS  = $(TESTS:%=$(TEST_DIR)/%.bin)
+MTESTS = $(basename $(notdir $(wildcard $(ISA_DIR)/rv32um/*.S)))
+BINS  = $(TESTS:%=$(TEST_DIR)/%.bin) $(MTESTS:%=$(TEST_DIR)/%.bin)
 
-TEST_FLAGS = -march=rv32i -mabi=ilp32 -nostdlib -nostartfiles -static \
+TEST_FLAGS = -march=rv32im -mabi=ilp32 -nostdlib -nostartfiles -static \
 	-mno-relax -Wl,--no-relax -Wl,--build-id=none \
 	-Itests/env -I$(ISA_DIR)/macros/scalar -Ttests/env/link.ld
 
@@ -26,6 +27,9 @@ check-tests:
 $(TEST_DIR)/%.elf: $(ISA_DIR)/rv32ui/%.S $(ISA_DIR)/rv64ui/%.S tests/env/riscv_test.h tests/env/link.ld | $(TEST_DIR)
 	$(CROSS)gcc $(TEST_FLAGS) $< -o $@
 
+$(TEST_DIR)/%.elf: $(ISA_DIR)/rv32um/%.S $(ISA_DIR)/rv64um/%.S tests/env/riscv_test.h tests/env/link.ld | $(TEST_DIR)
+	$(CROSS)gcc $(TEST_FLAGS) $< -o $@
+
 $(TEST_DIR)/%.bin: $(TEST_DIR)/%.elf
 	$(CROSS)objcopy -O binary $< $@
 
@@ -34,7 +38,7 @@ $(TEST_DIR):
 
 test: check-tests $(TARGET) $(BINS)
 	@pass=0; fail=0; \
-	for t in $(TESTS); do \
+		for t in $(TESTS) $(MTESTS); do \
 		if out=$$(./$(TARGET) $(TEST_DIR)/$$t.bin 2>&1); then \
 			pass=$$((pass+1)); echo "PASS $$t"; \
 		else \
@@ -45,4 +49,4 @@ test: check-tests $(TARGET) $(BINS)
 	test $$fail -eq 0
 
 # keep the .elf files, useful with objdump when a test fails
-.SECONDARY: $(TESTS:%=$(TEST_DIR)/%.elf)
+.SECONDARY: $(BINS:.bin=.elf)
