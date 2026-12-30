@@ -1,8 +1,28 @@
-#!/bin/sh
-command -v clang-format >/dev/null || {
-  echo "clang-format not found" >&2; exit 1
-}
-git diff --cached --name-only --diff-filter=ACM -- '*.cpp' '*.h' |
-  while IFS= read -r f; do
-    clang-format -i --style=file "$f" && git add "$f" || exit 1
-  done
+#!/usr/bin/env bash
+set -e
+
+# use clang-tidy from PATH, otherwise Homebrew's LLVM
+TIDY="$(command -v clang-tidy || echo "$(brew --prefix llvm)/bin/clang-tidy")"
+
+for tool in "$TIDY" clang-format; do
+  command -v "$tool" >/dev/null || {
+    echo "$tool not found" >&2; exit 1
+  }
+done
+
+while IFS= read -r -d '' f; do
+  # don't accidentally commit changes you haven't staged
+  if ! git diff --quiet -- "$f"; then
+    echo "$f has unstaged changes, stage or stash them first" >&2
+    exit 1
+  fi
+
+  # fix includes (.cpp only)
+  if [[ "$f" == *.cpp ]]; then
+    "$TIDY" --fix --checks='-*,misc-include-cleaner' \
+      "$f" -- -std=c++17 </dev/null
+  fi
+
+  clang-format -i --style=file "$f"
+  git add -- "$f"
+done < <(git diff --cached --name-only --diff-filter=ACM -z -- '*.cpp' '*.h')
